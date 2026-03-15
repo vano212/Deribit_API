@@ -1,0 +1,64 @@
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: deribit_db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: python_1230!
+      POSTGRES_DB: deribit
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: deribit_redis
+    ports:
+      - "6379:6379"
+
+  api:
+    build: .
+    container_name: deribit_api
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:python_1230!@db:5432/deribit
+    ports:
+      - "8000:8000"
+
+  worker:
+    build: .
+    container_name: deribit_worker
+    command: celery -A app.worker.celery_app worker --loglevel=info
+    depends_on:
+      - redis
+      - db
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:python_1230!@db:5432/deribit
+      CELERY_BROKER_URL: redis://redis:6379/0
+      C_FORCE_ROOT: "true"
+
+  beat:
+    build: .
+    container_name: deribit_beat
+    command: celery -A app.worker.celery_app beat --loglevel=info
+    depends_on:
+      - redis
+    environment:
+      CELERY_BROKER_URL: redis://redis:6379/0
+
+  test_runner:
+    build: .
+    container_name: deribit_test_runner
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:python_1230!@db:5432/deribit
+      PYTHONPATH: /app
+    command: python -m pytest tests/test_api.py

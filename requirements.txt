@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+sqlalchemy
+asyncpg
+aiohttp
+celery
+redis
+pytest
+httpx
+anyio
